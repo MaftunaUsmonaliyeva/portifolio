@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Foydali dastur — Sayohat xarajati | Dastura</title>
+<meta name="description" content="Do‘stlar bilan qilingan sayohat xarajatlarini hisoblang: kim qancha to‘lagan va kim kimga qancha qarzdor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="nav-wrap">
+    <a class="brand" href="../index.html" aria-label="Dastura bosh sahifasi"><span aria-hidden="true">✿</span> Dastura</a>
+    <nav class="site-nav" aria-label="Asosiy menyu">
+      <a href="../index.html">Bosh sahifa</a>
+      <a href="../viktorina/index.html">Viktorina</a>
+      <a href="../oyin/index.html">O‘yin</a>
+      <a href="../sayohat/index.html" aria-current="page">Foydali dastur</a>
+    </nav>
+  </div>
+</header>
+
+<main class="page page--narrow">
+
+  <div class="calc-head">
+    <p class="eyebrow">Foydali dastur</p>
+    <h1>Sayohat xarajati</h1>
+    <p class="lead">Do‘stlar bilan sayohat: kim kimga qancha qarz? Ismlar, pullar va xarajatlarni kiriting — dastur qolganini o‘zi hisoblaydi.</p>
+  </div>
+
+  <section class="panel" aria-labelledby="qatnashchilar-title">
+    <h2 id="qatnashchilar-title">Qatnashchilar</h2>
+    <p class="hint">Ism va yonida hozir qo‘lida qancha pul borligini yozing.</p>
+    <div id="odamlar"></div>
+    <button type="button" class="add-btn" onclick="odamQosh()">+ Do‘st qo‘shish</button>
+  </section>
+
+  <section class="panel" aria-labelledby="xarajatlar-title">
+    <h2 id="xarajatlar-title">Xarajatlar</h2>
+    <p class="hint">Har bir xarajat barcha qatnashchilar o‘rtasida teng bo‘linadi.</p>
+    <div id="xarajatlar"></div>
+    <button type="button" class="add-btn" onclick="xarajatQosh()">+ Yangi xarajat (masalan, Muzqaymoq)</button>
+  </section>
+
+  <button type="button" class="btn btn--primary btn--block calc-submit" onclick="hisoblash()">Hisoblash</button>
+  <p id="xato" class="error" role="alert"></p>
+  <div id="natija"></div>
+
+</main>
+
+<script>
+  let odamlar = ["Ali", "Vali", "Sardor", "Jasur"];
+  let pullar = [50000, 50000, 50000, 50000]; // kimda hozir qancha pul bor
+  let xarajatlar = [
+    { nom: "Taksi", summa: 20000, kim: 0 },
+    { nom: "Ovqat", summa: 30000, kim: 1 },
+    { nom: "Chipta", summa: 50000, kim: 2 }
+  ];
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function pul(n) {
+    return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " so‘m";
+  }
+
+  function odamlarniCiz() {
+    const box = document.getElementById("odamlar");
+    box.innerHTML = "";
+    odamlar.forEach((ism, i) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = `<input type="text" value="${esc(ism)}" placeholder="Ism" aria-label="Ism">
+                       <input type="number" min="0" value="${pullar[i]}" placeholder="Qo‘lidagi pul (so‘m)" aria-label="Qo‘lidagi pul">
+                       <button type="button" class="del" title="O‘chirish" aria-label="Qatnashchini o‘chirish">✕</button>`;
+      const [ismInput, pulInput] = row.querySelectorAll("input");
+      ismInput.addEventListener("input", e => {
+        odamlar[i] = e.target.value;
+        xarajatlarniCiz();
+      });
+      pulInput.addEventListener("input", e => pullar[i] = e.target.value);
+      row.querySelector("button").addEventListener("click", () => odamOchir(i));
+      box.appendChild(row);
+    });
+  }
+
+  function xarajatlarniCiz() {
+    const box = document.getElementById("xarajatlar");
+    box.innerHTML = "";
+    xarajatlar.forEach((x, i) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const opts = odamlar.map((ism, j) =>
+        `<option value="${j}" ${x.kim === j ? "selected" : ""}>${esc(ism || "Ism " + (j + 1))}</option>`).join("");
+      row.innerHTML = `<input type="text" value="${esc(x.nom)}" placeholder="Nomi" aria-label="Xarajat nomi">
+                       <input type="number" min="0" value="${x.summa}" placeholder="Summa" aria-label="Xarajat summasi">
+                       <select title="Kim to‘lagan" aria-label="Kim to‘lagan">${opts}</select>
+                       <button type="button" class="del" title="O‘chirish" aria-label="Xarajatni o‘chirish">✕</button>`;
+      const [nom, summa] = row.querySelectorAll("input");
+      nom.addEventListener("input", e => x.nom = e.target.value);
+      summa.addEventListener("input", e => x.summa = e.target.value);
+      row.querySelector("select").addEventListener("change", e => x.kim = Number(e.target.value));
+      row.querySelector("button").addEventListener("click", () => {
+        xarajatlar.splice(i, 1);
+        xarajatlarniCiz();
+      });
+      box.appendChild(row);
+    });
+  }
+
+  function odamQosh() {
+    odamlar.push("");
+    pullar.push("");
+    odamlarniCiz();
+    xarajatlarniCiz();
+  }
+
+  function odamOchir(i) {
+    if (odamlar.length <= 2) {
+      document.getElementById("xato").textContent = "Kamida 2 kishi bo‘lishi kerak.";
+      return;
+    }
+    document.getElementById("xato").textContent = "";
+    odamlar.splice(i, 1);
+    pullar.splice(i, 1);
+    xarajatlar.forEach(x => {
+      if (x.kim === i) x.kim = 0;
+      else if (x.kim > i) x.kim--;
+    });
+    odamlarniCiz();
+    xarajatlarniCiz();
+  }
+
+  function xarajatQosh() {
+    xarajatlar.push({ nom: "", summa: "", kim: 0 });
+    xarajatlarniCiz();
+  }
+
+  function hisoblash() {
+    const xato = document.getElementById("xato");
+    const natija = document.getElementById("natija");
+    xato.textContent = "";
+    natija.innerHTML = "";
+
+    const ismlar = odamlar.map((s, i) => s.trim() || "Ism " + (i + 1));
+    const royxat = xarajatlar
+      .map((x, i) => ({ nom: x.nom.trim() || "Xarajat " + (i + 1), summa: Number(x.summa), kim: x.kim }))
+      .filter(x => x.summa > 0);
+
+    if (royxat.length === 0) {
+      xato.textContent = "Kamida bitta xarajat summasini kiriting.";
+      return;
+    }
+
+    const n = ismlar.length;
+    const jami = royxat.reduce((s, x) => s + x.summa, 0);
+    const ulush = jami / n;
+
+    // kim qancha to'lagan
+    const tolagan = new Array(n).fill(0);
+    royxat.forEach(x => tolagan[x.kim] += x.summa);
+
+    // balans: musbat = unga qaytarish kerak, manfiy = u qarzdor
+    const balans = tolagan.map(t => Math.round(t - ulush));
+
+    const qarzdorlar = [], haqdorlar = [];
+    balans.forEach((b, i) => {
+      if (b < 0) qarzdorlar.push({ i, s: -b });
+      else if (b > 0) haqdorlar.push({ i, s: b });
+    });
+
+    const otkazmalar = [];
+    let a = 0, b = 0;
+    while (a < qarzdorlar.length && b < haqdorlar.length) {
+      const m = Math.min(qarzdorlar[a].s, haqdorlar[b].s);
+      if (m > 0) otkazmalar.push({ kim: qarzdorlar[a].i, kimga: haqdorlar[b].i, summa: m });
+      qarzdorlar[a].s -= m;
+      haqdorlar[b].s -= m;
+      if (qarzdorlar[a].s === 0) a++;
+      if (haqdorlar[b].s === 0) b++;
+    }
+
+    const satr = (l, r, bold) => `<div class="r ${bold ? "b" : ""}"><span>${l}</span><span>${r}</span></div>`;
+    const sana = new Date().toLocaleDateString("uz-UZ");
+
+    let h = `<div class="chek">
+      <div class="c b">SAYOHAT XARAJATI CHEKI</div>
+      <div class="c">${sana}</div>
+      <div class="line"></div>`;
+
+    royxat.forEach(x => {
+      h += satr(`${esc(x.nom)} <small>(${esc(ismlar[x.kim])})</small>`, pul(x.summa));
+    });
+
+    h += `<div class="line"></div>
+      ${satr("JAMI:", pul(jami), true)}
+      ${satr("Kishilar soni:", n)}
+      ${satr("Har bir kishi ulushi:", pul(ulush), true)}
+      <div class="line"></div>
+      <div class="b">Kim qancha to‘lagan:</div>`;
+
+    ismlar.forEach((ism, i) => {
+      h += satr(esc(ism), pul(tolagan[i]));
+    });
+
+    h += `<div class="line"></div><div class="b">Hisob-kitob:</div>`;
+    if (otkazmalar.length === 0) {
+      h += `<div>Hech kim hech kimga qarz emas ✔</div>`;
+    } else {
+      otkazmalar.forEach(o => {
+        h += satr(`${esc(ismlar[o.kim])} → ${esc(ismlar[o.kimga])}`, pul(o.summa), true);
+      });
+    }
+
+    // pul holati: hozirgi pul va hisob-kitobdan keyingi pul
+    const hozir = pullar.map(p => Number(p) || 0);
+    const keyin = hozir.slice();
+    otkazmalar.forEach(o => {
+      keyin[o.kim] -= o.summa;
+      keyin[o.kimga] += o.summa;
+    });
+
+    h += `<div class="line"></div><div class="b">Pul holati (hozir → keyin):</div>`;
+    ismlar.forEach((ism, i) => {
+      const ogoh = keyin[i] < 0 ? " ⚠" : "";
+      h += satr(esc(ism), `${pul(hozir[i])} → ${pul(keyin[i])}${ogoh}`);
+    });
+
+    const yetmaydi = ismlar
+      .map((ism, i) => ({ ism, kam: -keyin[i] }))
+      .filter(x => x.kam > 0);
+    if (yetmaydi.length > 0) {
+      h += `<div class="line"></div><div class="b">⚠ Pul yetmaydi:</div>`;
+      yetmaydi.forEach(x => {
+        h += satr(esc(x.ism), `${pul(x.kam)} kam`, true);
+      });
+    }
+
+    h += `<div class="line"></div><div class="c">Rahmat! Yaxshi sayohat 🙂</div></div>`;
+    natija.innerHTML = h;
+  }
+
+  odamlarniCiz();
+  xarajatlarniCiz();
+</script>
+</body>
+</html>

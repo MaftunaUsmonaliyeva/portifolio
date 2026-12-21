@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>O‘yin — Oynalar | Dastura</title>
+<meta name="description" content="Oynalar — Dastura uchun 3D sharpa ovi. 50 ta sharpani nishonga oling.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<style>
+  :root { --fon: #060403; --matn: #a59680; }
+  html, body {
+    margin: 0; height: 100%; background: var(--fon); overflow: hidden;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    overscroll-behavior: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .vinyetka, .nishon, .qorqish { position: fixed; pointer-events: none; }
+  .vinyetka { inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 28%, rgba(0, 0, 0, 0.9) 100%); }
+  .qorqish { inset: 0; opacity: 0; background: radial-gradient(ellipse at 50% 50%, rgba(120, 0, 0, 0) 20%, rgba(150, 0, 0, 0.85) 100%); }
+  .nishon {
+    left: 50%; top: 50%; width: 8px; height: 8px; margin: -5px 0 0 -5px;
+    border: 1px solid rgba(255, 230, 200, 0.55); border-radius: 50%;
+  }
+  .hisob {
+    position: fixed; left: 0; top: calc(env(safe-area-inset-top, 0px) + var(--game-top, 68px)); padding: 0 14px;
+    color: #8f8068; font: 500 13px "Manrope", system-ui, sans-serif; letter-spacing: 0.5px; pointer-events: none;
+  }
+  .maslahat {
+    position: fixed; left: 0; right: 0; top: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + var(--game-top, 68px) + 18px) 16px 0;
+    text-align: center; color: var(--matn);
+    font: 15px/1.5 "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+    pointer-events: none; transition: opacity 1.2s ease;
+  }
+  .maslahat.yashirin { opacity: 0; }
+  .jonlar {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + var(--game-top, 68px));
+    right: calc(env(safe-area-inset-right, 0px) + 14px);
+    font-size: 22px; letter-spacing: 4px; pointer-events: none;
+  }
+  .tugadi {
+    position: fixed; inset: 0; z-index: 90; display: none; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px;
+    background: rgba(0, 0, 0, 0.82); color: #d9c9b0;
+    font: 700 30px "Manrope", system-ui, sans-serif; text-align: center;
+  }
+  .tugadi button {
+    padding: 12px 28px; font: 600 18px "Manrope", system-ui, sans-serif;
+    color: #ffd9c2; background: #5a160d; border: 2px solid #7a2a1c;
+    border-radius: 10px; cursor: pointer;
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body class="game-page">
+
+<header class="site-header">
+  <div class="nav-wrap">
+    <a class="brand" href="../index.html" aria-label="Dastura bosh sahifasi"><span aria-hidden="true">✿</span> Dastura</a>
+    <nav class="site-nav" aria-label="Asosiy menyu">
+      <a href="../index.html">Bosh sahifa</a>
+      <a href="../viktorina/index.html">Viktorina</a>
+      <a href="../oyin/index.html" aria-current="page">O‘yin</a>
+      <a href="../sayohat/index.html">Foydali dastur</a>
+    </nav>
+  </div>
+</header>
+
+<div class="vinyetka"></div>
+<div class="qorqish" id="qorqish"></div>
+<div class="nishon"></div>
+<div class="hisob" id="hisob"></div>
+<div class="jonlar" id="jonlar"></div>
+<div class="tugadi" id="tugadi">
+  <div><span id="sarlavha">Sharpalar sizni tutdi...</span><br><span id="yakun" style="font-size:18px"></span></div>
+  <button onclick="location.reload()">Qayta boshlash</button>
+</div>
+<div class="maslahat" id="maslahat">Ekranni suring: atrofga qaraysiz<br>Ekranning istalgan joyiga bosing: o‘q uziladi<br>Nishonni sharpaga to‘g‘rilang<br>Kompyuterda: ← → ↑ ↓ va Probel<br>50 ta sharpani yo‘q qiling...</div>
+
+<script>
+let ctx;
+let K, B, renderer = null, kamera, sahna, qurol;
+const nishonlar = [];
+const maslahat = document.getElementById('maslahat');
+const hud = document.getElementById('hisob');
+const qorEl = document.getElementById('qorqish');
+
+const jonEl = document.getElementById('jonlar');
+let jon = 5, tugadi = false;
+function jonYangila() {
+  jonEl.innerHTML = Array.from({ length: 5 }, (_, i) =>
+    `<span style="opacity:${i < jon ? 1 : 0.18}">👻</span>`).join('');
+}
+function oyinTugadi(yutdi) {
+  tugadi = true;
+  document.getElementById('sarlavha').textContent = yutdi ? 'G‘alaba! 50 ta sharpa yo‘q qilindi' : 'Sharpalar sizni tutdi...';
+  document.getElementById('yakun').textContent = `Yo‘q qilingan sharpalar: ${oldirilgan}`;
+  document.getElementById('tugadi').style.display = 'flex';
+}
+jonYangila();
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const tasodif = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+const yol = (n) => { ctx.beginPath(); n.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); };
+function poly(n, tola, chiziq, qal) {
+  yol(n);
+  if (tola) { ctx.fillStyle = tola; ctx.fill(); }
+  if (chiziq) { ctx.strokeStyle = chiziq; ctx.lineWidth = qal || 1; ctx.stroke(); }
+}
+const elp = (P, cu, cv, ru, rv) => Array.from({ length: 16 }, (_, i) => { const q = i / 16 * Math.PI * 2; return P(cu + Math.cos(q) * ru, cv + Math.sin(q) * rv); });
+
+function tekstura(w, h, chiz) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const eski = ctx; ctx = c.getContext('2d');
+  chiz(ctx, (u, v) => [u * w, v * h]);
+  ctx = eski;
+  return c;
+}
+
+let chaqmoq = 0, yolqin = 0, yuzP = 0;
+
+function xodaQatorlari(n, urug) {
+  const h = [0];
+  for (let i = 0; i < n; i++) h.push(h[i] + 0.65 + tasodif(i, urug) * 0.7);
+  return h.map(v => v / h[n]);
+}
+
+function xodalarniChiz(P, n, urug, tugunlar) {
+  const h = xodaQatorlari(n, urug);
+  poly([P(0, 0), P(1, 0), P(1, 1), P(0, 1)], '#16130e');
+  for (let i = 0; i < n; i++) {
+    const kng = h[i + 1] - h[i], h0 = h[i] + kng * 0.07, h1 = h[i + 1] - kng * 0.07;
+    const a = P(0.5, h0), b = P(0.5, h1);
+    const gr = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
+    gr.addColorStop(0, '#0b0705'); gr.addColorStop(0.3, '#3b2815');
+    gr.addColorStop(0.55, '#26180c'); gr.addColorStop(1, '#0a0604');
+    const yuqori = [], past = [];
+    for (let k = 0; k <= 8; k++) {
+      yuqori.push(P(k / 8, h0 + (tasodif(i * 9 + k, urug + 1) - 0.5) * kng * 0.1));
+      past.unshift(P(k / 8, h1 + (tasodif(i * 9 + k, urug + 2) - 0.5) * kng * 0.1));
+    }
+    poly(yuqori.concat(past), gr);
+    for (let j = 0; j < 4; j++) {
+      const asos = 0.18 + j * 0.22 + tasodif(i, j + urug) * 0.1;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)'; ctx.lineWidth = 1.5; ctx.beginPath();
+      for (let k = 0; k <= 10; k++) {
+        const p = P(k / 10, lerp(h0, h1, asos + (tasodif(i * 31 + k, j) - 0.5) * 0.12));
+        k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]);
+      }
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255, 190, 120, 0.07)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(...P(0, lerp(h0, h1, 0.22))); ctx.lineTo(...P(1, lerp(h0, h1, 0.22))); ctx.stroke();
+    const yu = 0.15 + tasodif(i, 7 + urug) * 0.7;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctx.lineWidth = 2; ctx.beginPath();
+    ctx.moveTo(...P(yu, lerp(h0, h1, 0.2))); ctx.lineTo(...P(yu + 0.01, lerp(h0, h1, 0.55))); ctx.lineTo(...P(yu + 0.005, lerp(h0, h1, 0.85)));
+    ctx.stroke();
+    if (tasodif(i, 3 + urug) > 0.65)
+      poly(elp(P, 0.1 + tasodif(i, 5) * 0.8, h1 - kng * 0.12, 0.06, kng * 0.1), 'rgba(35, 55, 28, 0.3)');
+  }
+  tugunlar.forEach(([u, v, r]) => {
+    poly(elp(P, u, v, r, r * 1.2), '#0a0603', '#3a2714', 1.5);
+    poly(elp(P, u, v, r * 0.5, r * 0.6), null, '#3a2714', 1);
+  });
+}
+
+function shakl(tur, ins) {
+  const n = [];
+  if (tur === 'oval') {
+    for (let i = 0; i < 32; i++) { const q = i / 32 * Math.PI * 2; n.push([0.5 + Math.cos(q) * (0.5 - ins), 0.5 + Math.sin(q) * (0.5 - ins)]); }
+  } else if (tur === 'archa') {
+    n.push([ins, 1 - ins]);
+    for (let i = 0; i <= 16; i++) { const q = Math.PI + i / 16 * Math.PI; n.push([0.5 + Math.cos(q) * (0.5 - ins), 0.3 + Math.sin(q) * (0.3 - ins * 0.6)]); }
+    n.push([1 - ins, 1 - ins]);
+  } else {
+    n.push([ins, ins], [1 - ins, ins], [1 - ins, 1 - ins], [ins, 1 - ins]);
+  }
+  return n;
+}
+
+function kozguChiz(P, turi, holat, t, urug) {
+  const xar = (n) => n.map(([u, v]) => P(u, v));
+  const el = (cu, cv, ru, rv) => elp(P, cu, cv, ru, rv);
+  const eni = Math.max(Math.hypot(P(1, 0.5)[0] - P(0, 0.5)[0], P(1, 0.5)[1] - P(0, 0.5)[1]), 8);
+  const f = yolqin;
+
+  poly(xar(shakl(turi, 0)), '#2b2013', '#0b0805', 1.5);
+  poly(xar(shakl(turi, 0.05)), null, '#8a7038', Math.max(1.2, eni * 0.025));
+  poly(xar(shakl(turi, 0.09)), null, '#3d2f1a', 1.5);
+
+  const shisha = xar(shakl(turi, 0.11));
+  const xs = shisha.map(p => p[0]), ys = shisha.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  ctx.save();
+  yol(shisha); ctx.clip();
+  const gr = ctx.createLinearGradient(x0, y0, x1, y1);
+  gr.addColorStop(0, '#1b2433'); gr.addColorStop(0.5, '#2e3d52'); gr.addColorStop(1, '#151c29');
+  ctx.fillStyle = gr; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+
+  poly([P(0, 0.66), P(1, 0.66), P(1, 1), P(0, 1)], 'rgba(0, 0, 0, 0.3)');
+  ctx.strokeStyle = 'rgba(150, 170, 200, 0.12)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(...P(0, 0.66)); ctx.lineTo(...P(1, 0.66)); ctx.stroke();
+  const lp = P(0.3, 0.25), lg = ctx.createRadialGradient(lp[0], lp[1], 0, lp[0], lp[1], eni * 0.6);
+  lg.addColorStop(0, 'rgba(255, 210, 150, 0.14)'); lg.addColorStop(1, 'rgba(255, 210, 150, 0)');
+  ctx.fillStyle = lg; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  poly([P(0.15, 0), P(0.32, 0), P(0, 0.8), P(0, 0.55)], 'rgba(200, 220, 255, 0.1)');
+  poly([P(0.42, 0), P(0.5, 0), P(0.14, 1), P(0.06, 1)], 'rgba(200, 220, 255, 0.06)');
+
+  if (holat === 'yoriq') {
+    const c = P(0.52, 0.42);
+    const oxir = [[.1, .1], [.42, .05], [.8, .12], [.95, .4], [.9, .75], [.62, .95], [.3, .93], [.08, .6]];
+    const yoriqlar = () => {
+      ctx.beginPath();
+      oxir.forEach(([u, v], i) => {
+        const e = P(u, v), o = [lerp(c[0], e[0], 0.45), lerp(c[1], e[1], 0.45)], s = (i % 2 ? 1 : -1) * eni * 0.05;
+        ctx.moveTo(c[0], c[1]); ctx.lineTo(o[0] + s, o[1] - s * 0.5); ctx.lineTo(e[0], e[1]);
+      });
+    };
+    yoriqlar(); ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)'; ctx.lineWidth = 3; ctx.stroke();
+    yoriqlar(); ctx.strokeStyle = 'rgba(215, 230, 250, 0.65)'; ctx.lineWidth = 1; ctx.stroke();
+    poly([P(.4, .34), P(.52, .3), P(.64, .37), P(.62, .5), P(.5, .54), P(.4, .48)], null, 'rgba(215, 230, 250, 0.45)', 1);
+    poly([P(.1, .1), P(.3, .07), P(.22, .3), P(.1, .34)], 'rgba(2, 3, 5, 0.95)', 'rgba(215, 230, 250, 0.5)', 1);
+    poly([P(.7, .78), P(.9, .72), P(.82, .94), P(.64, .93)], 'rgba(2, 3, 5, 0.95)', 'rgba(215, 230, 250, 0.5)', 1);
+  }
+
+  if (holat === 'iflos') {
+    const bugh = (u, v, r, a) => {
+      const p = P(u, v), q = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r);
+      q.addColorStop(0, `rgba(190, 205, 225, ${a})`); q.addColorStop(1, 'rgba(190, 205, 225, 0)');
+      ctx.fillStyle = q; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    };
+    bugh(0.3, 0.3, eni * 0.5, 0.16); bugh(0.7, 0.65, eni * 0.55, 0.14); bugh(0.5, 0.9, eni * 0.5, 0.12);
+    poly(el(0.5, 0.58, 0.14, 0.11), 'rgba(10, 14, 24, 0.4)');
+    ctx.strokeStyle = 'rgba(10, 14, 24, 0.4)'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, eni * 0.04);
+    [[.4, .5, .36, .3], [.45, .48, .43, .24], [.5, .47, .5, .21], [.56, .48, .58, .24], [.62, .52, .7, .38]].forEach(([a, b, c, d]) => {
+      ctx.beginPath(); ctx.moveTo(...P(a, b)); ctx.lineTo(...P(c, d)); ctx.stroke();
+    });
+  }
+
+  if (holat === 'soya') {
+    const faza = (t + urug * 2) % 12, a = faza > 7 && faza < 10.5 ? Math.sin((faza - 7) / 3.5 * Math.PI) : 0;
+    if (a > 0) {
+      poly(xar([[.15, 1], [.2, .7], [.34, .6], [.42, .52], [.58, .52], [.66, .6], [.8, .7], [.85, 1]]), `rgba(3, 4, 7, ${0.92 * a})`);
+      poly(el(0.5, 0.36, 0.13, 0.15), `rgba(3, 4, 7, ${0.95 * a})`, `rgba(170, 190, 200, ${0.25 * a})`, 1);
+      ctx.save(); ctx.shadowColor = '#ff2a1c'; ctx.shadowBlur = 10; ctx.fillStyle = `rgba(255, 74, 56, ${a})`;
+      [P(0.44, 0.35), P(0.56, 0.35)].forEach(e => { ctx.beginPath(); ctx.ellipse(e[0], e[1], Math.max(1.3, eni * 0.05), Math.max(1, eni * 0.035), 0, 0, 7); ctx.fill(); });
+      ctx.restore();
+    }
+  }
+
+  if (holat === 'qon') {
+    ctx.strokeStyle = 'rgba(115, 10, 14, 0.85)'; ctx.fillStyle = 'rgba(115, 10, 14, 0.9)';
+    ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.5, eni * 0.025);
+    [[.28, .3], [.55, .45], [.72, .2]].forEach(([u, uzun]) => {
+      const a = P(u, 0), b = P(u, uzun);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.beginPath(); ctx.arc(b[0], b[1], ctx.lineWidth * 0.9, 0, 7); ctx.fill();
+    });
+  }
+
+  if (yuzP > 0) {
+    const a = Math.sin(yuzP * Math.PI), r = 0.1 + 0.2 * yuzP;
+    ctx.strokeStyle = `rgba(205, 222, 228, ${0.75 * a})`; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.5, eni * 0.03);
+    [-1, 1].forEach(sd => {
+      for (let k = 0; k < 4; k++) {
+        ctx.beginPath(); ctx.moveTo(...P(0.5 + sd * (r * 1.5 + k * 0.025), 0.78));
+        ctx.lineTo(...P(0.5 + sd * (r * 1.5 + k * 0.05 + 0.03), 0.5 - k * 0.02)); ctx.stroke();
+      }
+    });
+    poly(el(0.5, 0.42, r, r * 1.35), `rgba(215, 228, 232, ${0.85 * a})`);
+    poly(el(0.5 - r * 0.4, 0.38, r * 0.22, r * 0.4), `rgba(0, 0, 0, ${a})`);
+    poly(el(0.5 + r * 0.4, 0.38, r * 0.22, r * 0.4), `rgba(0, 0, 0, ${a})`);
+    poly(el(0.5, 0.52, r * 0.25, r * 0.55), `rgba(0, 0, 0, ${a})`);
+    ctx.save(); ctx.shadowColor = '#ff2a1c'; ctx.shadowBlur = 12; ctx.fillStyle = `rgba(255, 60, 40, ${a})`;
+    [P(0.5 - r * 0.4, 0.39), P(0.5 + r * 0.4, 0.39)].forEach(e => { ctx.beginPath(); ctx.arc(e[0], e[1], Math.max(1.2, eni * 0.025 * (0.6 + yuzP)), 0, 7); ctx.fill(); });
+    ctx.restore();
+  }
+
+  if (f > 0.02) { ctx.fillStyle = `rgba(255, 225, 190, ${f * 0.2})`; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
+  yol(shisha); ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)'; ctx.lineWidth = Math.max(4, eni * 0.08); ctx.stroke();
+  ctx.restore();
+  poly(shisha, null, 'rgba(200, 215, 235, 0.4)', 1.5);
+}
+
+function zarbaChiz([x, y], s) {
+  ctx.lineCap = 'round';
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.strokeStyle = pass ? 'rgba(235, 242, 255, 0.85)' : 'rgba(0, 0, 0, 0.5)';
+    ctx.lineWidth = pass ? 1.2 : 3.5; ctx.beginPath();
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * Math.PI * 2 + tasodif(s, i) * 0.5, l = 25 + tasodif(s, i + 9) * 60;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a + 0.12) * l * 0.55, y + Math.sin(a + 0.12) * l * 0.55);
+      ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+    }
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#020203'; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill();
+}
+
+const kozgular = [];
+function kozguYangila(m, t) {
+  const eski = ctx; ctx = m.c.getContext('2d');
+  ctx.clearRect(0, 0, m.px, m.py);
+  const P = (u, v) => [u * m.px, v * m.py];
+  yuzP = m.yuz > 0 ? 1 - m.yuz / 2.6 : 0;
+  kozguChiz(P, m.turi, m.holat, t, m.urug);
+  yuzP = 0;
+  m.zarbalar.forEach(([u, v, s]) => zarbaChiz(P(u, 1 - v), s));
+  ctx = eski; m.tex.needsUpdate = true;
+}
+
+function qurolniQur() {
+  const g = new THREE.Group();
+  const M = (c, m, r, e) => new THREE.MeshStandardMaterial({ color: c, metalness: m, roughness: r, emissive: e || 0 });
+  const metall = M(0x1f252d, 0.7, 0.32), qora = M(0x15171b, 0.4, 0.5);
+  const tahta = M(0x6a4326, 0.05, 0.5);
+  const teri = M(0xb67f5f, 0, 0.62);
+  const qolqop = M(0x3b2a1c, 0, 0.8);
+  const yeng = M(0x2f3a28, 0, 0.95);
+  const linza = M(0x1c2d4a, 0.9, 0.08, 0x08162e);
+
+  const V = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+  const l3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const quti = (w, h, d, x, y, z, m, rx) => {
+    const k = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    k.position.set(x, y, z); if (rx) k.rotation.x = rx; g.add(k);
+  };
+  const sil = (a, b, r, m, r2) => {
+    const A = V(a), Bv = V(b), d = Bv.clone().sub(A);
+    const k = new THREE.Mesh(new THREE.CylinderGeometry(r2 || r, r, d.length(), 16), m);
+    k.position.copy(A.clone().add(Bv).multiplyScalar(0.5));
+    k.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    g.add(k);
+  };
+  const kura = (p, r, m) => {
+    const k = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 12), m);
+    k.position.set(p[0], p[1], p[2]); g.add(k);
+  };
+  const elps = (p, sx, sy, sz, m) => {
+    const k = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), m);
+    k.position.set(p[0], p[1], p[2]); k.scale.set(sx, sy, sz); g.add(k);
+  };
+  const barmoq = (a, b, c, r) => {
+    sil(a, b, r * 1.12, qolqop); kura(b, r * 1.12, qolqop);
+    sil(b, c, r, teri, r * 0.88); kura(c, r * 0.88, teri);
+  };
+
+  quti(0.052, 0.062, 0.3, 0, 0, 0.02, metall);
+  sil([0, 0.012, -0.13], [0, 0.012, -0.98], 0.015, metall, 0.0115);
+  sil([0, 0.012, -0.98], [0, 0.012, -1.0], 0.013, qora);
+  quti(0.006, 0.012, 0.012, 0, 0.03, -0.95, qora);
+  sil([0, -0.04, -0.13], [0, -0.04, -0.6], 0.034, tahta, 0.028);
+  sil([0, -0.04, -0.6], [0, -0.04, -0.615], 0.029, qora);
+  quti(0.055, 0.08, 0.3, 0, -0.04, 0.04, tahta);
+  quti(0.045, 0.1, 0.07, 0, -0.085, 0.17, tahta, 0.35);
+  quti(0.052, 0.1, 0.27, 0, -0.02, 0.385, tahta, -0.08);
+  quti(0.05, 0.03, 0.18, 0, 0.04, 0.34, tahta);
+  quti(0.056, 0.12, 0.025, 0, -0.03, 0.535, qora);
+  quti(0.03, 0.012, 0.12, 0, -0.088, 0.05, metall);
+  sil([0.03, 0.02, 0.07], [0.09, 0.0, 0.07], 0.006, metall);
+  kura([0.095, -0.003, 0.07], 0.013, qora);
+
+  sil([0, 0.085, 0.12], [0, 0.085, -0.2], 0.02, qora);
+  sil([0, 0.085, -0.2], [0, 0.085, -0.28], 0.022, qora, 0.033);
+  sil([0, 0.085, 0.12], [0, 0.085, 0.2], 0.022, qora, 0.03);
+  sil([0, 0.085, -0.07], [0, 0.085, -0.04], 0.026, metall);
+  sil([0, 0.085, 0.05], [0, 0.085, 0.08], 0.026, metall);
+  quti(0.03, 0.03, 0.03, 0, 0.052, -0.055, metall);
+  quti(0.03, 0.03, 0.03, 0, 0.052, 0.065, metall);
+  sil([0, 0.105, 0], [0, 0.125, 0], 0.011, metall);
+  sil([0.02, 0.085, 0], [0.04, 0.085, 0], 0.011, metall);
+  const lr = new THREE.Mesh(new THREE.CircleGeometry(0.022, 20), linza);
+  lr.position.set(0, 0.085, 0.2005); g.add(lr);
+  const lo = new THREE.Mesh(new THREE.CircleGeometry(0.033, 20), linza);
+  lo.position.set(0, 0.085, -0.2805); lo.rotation.y = Math.PI; g.add(lo);
+
+  const T = [[0, -0.06, -0.52], [0.02, -0.2, -0.2], [0.02, -0.21, 0.15], [0, -0.07, 0.5]];
+  for (let i = 0; i < 3; i++) { sil(T[i], T[i + 1], 0.008, qolqop); if (i < 2) kura(T[i + 1], 0.008, qolqop); }
+
+  [-0.05, -0.075, -0.1, -0.12].forEach((y, i) => {
+    barmoq([0.04, y, 0.2], [0.025, y, 0.135], [-0.03, y, 0.145], [0.0095, 0.0095, 0.009, 0.0082][i]);
+  });
+  elps([0.05, -0.085, 0.21], 0.03, 0.05, 0.045, qolqop);
+  barmoq([0.04, -0.025, 0.215], [0, -0.01, 0.228], [-0.04, -0.015, 0.19], 0.011);
+  const W1 = [0.055, -0.08, 0.225], E1 = [0.2, -0.3, 0.62];
+  sil(W1, l3(W1, E1, 0.14), 0.031, qolqop);
+  sil(l3(W1, E1, 0.12), E1, 0.04, yeng, 0.052);
+
+  [-0.3, -0.34, -0.38, -0.42].forEach(z => barmoq([-0.04, -0.082, z], [0.0, -0.09, z], [0.045, -0.06, z], 0.0095));
+  elps([-0.05, -0.08, -0.35], 0.028, 0.03, 0.085, qolqop);
+  barmoq([-0.055, -0.075, -0.27], [-0.056, -0.04, -0.32], [-0.05, -0.03, -0.38], 0.011);
+  const W2 = [-0.05, -0.09, -0.25], E2 = [-0.22, -0.34, 0.5];
+  sil(W2, l3(W2, E2, 0.14), 0.031, qolqop);
+  sil(l3(W2, E2, 0.12), E2, 0.04, yeng, 0.052);
+
+  return g;
+}
+
+const W = 7.8, D = 9.2, H = 3.1;
+let chiroqNur, chiroqSfera, chang, changPos;
+let chaqSprite, chaqNur, izGeo, izMat, izChiziq, teshikGeo, teshikMat, uchGeo, uchMat, uchMat2;
+const teshiklar = [], uchqunlar = [];
+
+const sharpalar = [], sharpaObj = [];
+let sharpaTexlar = [], sonSpawn = 5, fear = 0, flash = 0, shake = 0, oldirilgan = 0, hudT = 0;
+const kamPos = new THREE.Vector3(0, 1.55, 1.0);
+
+function sharpaTexChiz(v) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const x = c.getContext('2d');
+  const gl = x.createRadialGradient(64, 100, 5, 64, 110, 110);
+  gl.addColorStop(0, 'rgba(170, 210, 220, 0.28)'); gl.addColorStop(1, 'rgba(170, 210, 220, 0)');
+  x.fillStyle = gl; x.fillRect(0, 0, 128, 256);
+  const g = x.createLinearGradient(0, 30, 0, 250);
+  g.addColorStop(0, 'rgba(228, 240, 244, 0.95)'); g.addColorStop(0.6, 'rgba(150, 175, 185, 0.6)'); g.addColorStop(1, 'rgba(110, 140, 150, 0)');
+  x.fillStyle = g; x.beginPath(); x.moveTo(64, 28);
+  x.bezierCurveTo(98, 28, 100, 70, 96, 95);
+  x.bezierCurveTo(112, 140, 108, 200, 120, 246);
+  for (let i = 0; i < 7; i++) x.lineTo(120 - i * (112 / 6), i % 2 ? 236 : 252 - tasodif(i, v) * 14);
+  x.bezierCurveTo(20, 200, 16, 140, 32, 95);
+  x.bezierCurveTo(28, 70, 30, 28, 64, 28);
+  x.closePath(); x.fill();
+  if (v === 1) {
+    x.strokeStyle = 'rgba(215, 232, 238, 0.7)'; x.lineWidth = 7; x.lineCap = 'round';
+    [[34, 110, 4, 178], [94, 110, 124, 178]].forEach(([a, b, c2, d]) => { x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo((a + c2) / 2 + (a < 64 ? -10 : 10), (b + d) / 2, c2, d); x.stroke(); });
+  }
+  x.fillStyle = '#000';
+  const ko = v === 2 ? 1.35 : 1;
+  [[47, 62, -0.25], [81, 62, 0.25]].forEach(([ex, ey, rot]) => { x.beginPath(); x.ellipse(ex, ey, 9 * ko, 14 * ko, rot, 0, 7); x.fill(); });
+  x.beginPath(); x.ellipse(64, 94, 8 + v * 3, 20 + v * 6, 0, 0, 7); x.fill();
+  x.shadowColor = '#ff2a1c'; x.shadowBlur = 12; x.fillStyle = 'rgba(255, 60, 40, 0.95)';
+  [[47, 64], [81, 64]].forEach(([ex, ey]) => { x.beginPath(); x.arc(ex, ey, 3, 0, 7); x.fill(); });
+  return new THREE.CanvasTexture(c);
+}
+
+let audio;
+function getAudio() {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  if (audio.state === 'suspended') audio.resume();
+  return audio;
+}
+function ovozChiz(f0, f1, dur, vol, pan, tur) {
+  try {
+    const ac = getAudio(), now = ac.currentTime;
+    const o = ac.createOscillator(), lfo = ac.createOscillator(), lg = ac.createGain(), g = ac.createGain(), f = ac.createBiquadFilter();
+    o.type = tur; o.frequency.setValueAtTime(f0, now); o.frequency.exponentialRampToValueAtTime(f1, now + dur);
+    lfo.frequency.value = 5 + Math.random() * 3; lg.gain.value = f0 * 0.06; lfo.connect(lg); lg.connect(o.frequency);
+    f.type = 'lowpass'; f.frequency.value = 1100;
+    g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(vol, now + dur * 0.25); g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    o.connect(f); f.connect(g);
+    let out = g;
+    if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; }
+    out.connect(ac.destination);
+    o.start(now); lfo.start(now); o.stop(now + dur); lfo.stop(now + dur);
+  } catch (e) { }
+}
+function ovozPan(p) {
+  const dx = p.x - kamPos.x, dz = p.z - kamPos.z, l = Math.hypot(dx, dz) || 1;
+  return Math.max(-1, Math.min(1, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / l));
+}
+
+function sharpaQosh(tur, p, n) {
+  const mat = new THREE.SpriteMaterial({ map: sharpaTexlar[Math.floor(Math.random() * 3)], transparent: true, depthWrite: false, opacity: 0 });
+  const s = new THREE.Sprite(mat); s.position.copy(p); s.scale.set(0.01, 0.02, 1); sahna.add(s);
+  const g = { s, tur, holat: tur === 'kozgu' ? 'chiqish' : 'paydo', t: 0, p0: p.clone(), n, a: 0, k: 1, urug: Math.random() * 100, v: 0.4 + Math.random() * 0.3, y0: p.y };
+  s.userData.sh = g; sharpalar.push(g); sharpaObj.push(s);
+}
+function sharpaTugat(g) {
+  sahna.remove(g.s); g.s.material.dispose();
+  sharpalar.splice(sharpalar.indexOf(g), 1); sharpaObj.splice(sharpaObj.indexOf(g.s), 1);
+}
+
+function sharpaChiqar() {
+  if (sharpalar.length >= 5) return;
+  if (Math.random() < 0.55) {
+    const m = kozgular[Math.floor(Math.random() * kozgular.length)], ms = m.mesh;
+    const n = new THREE.Vector3(Math.sin(ms.rotation.y), 0, Math.cos(ms.rotation.y));
+    const p = ms.position.clone().addScaledVector(n, 0.06); p.y = Math.max(1.0, ms.position.y - 0.3);
+    m.yuz = 2.6; chaqmoq = 1;
+    sharpaQosh('kozgu', p, n);
+    ovozChiz(240, 110, 2.4, 0.09, ovozPan(p), 'sawtooth');
+  } else {
+    const q = Math.random() * Math.PI * 2, r = 2.2 + Math.random() * 0.5;
+    const p = new THREE.Vector3(
+      Math.max(-W / 2 + 0.4, Math.min(W / 2 - 0.4, Math.sin(q) * r * 1.2)),
+      0.9 + Math.random() * 0.9,
+      Math.max(-D / 2 + 0.4, Math.min(D / 2 - 0.4, -0.6 - Math.cos(q) * r * 1.4)));
+    if (p.distanceTo(kamPos) < 2) p.z -= 2.2;
+    sharpaQosh('burchak', p, null);
+    ovozChiz(180, 70, 2.0, 0.07, ovozPan(p), 'triangle');
+  }
+}
+
+function qorqishUr(g) {
+  g.holat = 'sakrash'; g.t = 0;
+  fear = Math.min(1, fear + 0.2); flash = 1; shake = 1;
+  ovozChiz(900, 160, 0.7, 0.3, 0, 'sawtooth');
+  if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
+  if (jon > 0 && !tugadi) { jon--; jonYangila(); if (jon <= 0) oyinTugadi(false); }
+}
+
+function sharpaOldir(g, nuqta) {
+  g.holat = 'olim'; g.t = 0; g.a = 0.9; oldirilgan++;
+  if (oldirilgan >= 50 && !tugadi) oyinTugadi(true);
+  fear = Math.max(0, fear - 0.05);
+  ovozChiz(520, 70, 0.5, 0.22, ovozPan(g.s.position), 'sawtooth');
+  uchMat2 = uchMat2 || new THREE.MeshBasicMaterial({ color: 0xaad8ff });
+  for (let i = 0; i < 16; i++) {
+    const m = new THREE.Mesh(uchGeo, uchMat2); m.position.copy(nuqta);
+    const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).multiplyScalar(2.5);
+    uchqunlar.push({ m, v, t: 0.6 }); sahna.add(m);
+  }
+}
+
+function sharpaYangila(g, dt, t) {
+  g.t += dt; const s = g.s;
+  if (g.holat === 'chiqish') {
+    const p = Math.min(1, g.t / 2.4);
+    s.position.copy(g.p0).addScaledVector(g.n, p * 0.8); g.a = p * 0.9; g.k = 0.45 + 0.55 * p;
+    if (p >= 1) { g.holat = 'yaqin'; g.y0 = s.position.y; }
+  } else if (g.holat === 'paydo') {
+    const p = Math.min(1, g.t / 1.6);
+    g.a = p * (0.4 + 0.5 * Math.random()); g.k = 1;
+    if (p >= 1) g.holat = 'yaqin';
+  } else if (g.holat === 'yaqin') {
+    const dx = kamPos.x - s.position.x, dz = kamPos.z - s.position.z, d = Math.hypot(dx, dz) || 1;
+    s.position.x += dx / d * g.v * dt + Math.sin(t * 1.7 + g.urug) * 0.25 * dt;
+    s.position.z += dz / d * g.v * dt;
+    s.position.y = g.y0 + Math.sin(t * 1.3 + g.urug) * 0.12;
+    g.a = (0.6 + 0.3 * Math.sin(t * 7 + g.urug)) * (Math.random() < 0.03 ? 0.2 : 1);
+    g.k = 1 + (1 - Math.min(1, d / 3.5)) * 0.35;
+    if (d < 1.0) qorqishUr(g);
+  } else if (g.holat === 'sakrash') {
+    const p = Math.min(1, g.t / 0.25);
+    g.k = 1.3 + p * 1.8; g.a = 1 - p * p;
+    if (p >= 1) { sharpaTugat(g); return; }
+  } else {
+    g.a -= dt * 2.5; g.k += dt * 1.2;
+    if (g.a <= 0) { sharpaTugat(g); return; }
+  }
+  s.material.opacity = Math.max(0, Math.min(1, g.a));
+  s.scale.set(0.85 * g.k, 1.7 * g.k, 1);
+}
+
+function sahnaniQur() {
+  try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
+  catch (e) { renderer = null; maslahat.textContent = 'Brauzeringiz 3D (WebGL)ni qo‘llamaydi.'; return; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  document.body.insertBefore(renderer.domElement, document.querySelector('.vinyetka'));
+
+  sahna = new THREE.Scene();
+  sahna.background = new THREE.Color(0x030201);
+  sahna.fog = new THREE.Fog(0x040302, 5, 14);
+  kamera = new THREE.PerspectiveCamera(60, 1, 0.05, 30);
+  kamera.rotation.order = 'YXZ';
+  kamera.position.set(0, 1.55, 1.0);
+  sahna.add(kamera);
+  sahna.add(new THREE.HemisphereLight(0x3a2e24, 0x0a0705, 0.6));
+
+  const qosh = (geo, mat, x, y, z, rx, ry) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
+    if (rx) m.rotation.x = rx; if (ry) m.rotation.y = ry;
+    sahna.add(m); nishonlar.push(m); return m;
+  };
+  const taxta = new THREE.MeshStandardMaterial({ color: 0x1c130b, roughness: 1 });
+
+  const devor = (w, h, tug, x, z, ry) => {
+    const c = tekstura(1024, Math.round(1024 * h / w), (cx, P) => xodalarniChiz(P, 10, 3, tug));
+    const mat = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), roughness: 1 });
+    qosh(new THREE.PlaneGeometry(w, h), mat, x, H / 2, z, 0, ry);
+  };
+  devor(W, H, [[0.14, 0.3, 0.02], [0.86, 0.7, 0.025], [0.5, 0.92, 0.02]], 0, -D / 2, 0);
+  devor(W, H, [[0.2, 0.5, 0.02], [0.8, 0.2, 0.02]], 0, D / 2, Math.PI);
+  devor(D, H, [[0.3, 0.2, 0.015], [0.8, 0.85, 0.015]], -W / 2, 0, Math.PI / 2);
+  devor(D, H, [[0.25, 0.75, 0.015], [0.7, 0.15, 0.015]], W / 2, 0, -Math.PI / 2);
+
+  const polC = tekstura(512, 512, (c) => {
+    c.fillStyle = '#1a1009'; c.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 8; i++) { c.fillStyle = `rgba(255, 200, 140, ${0.02 + tasodif(i, 1) * 0.05})`; c.fillRect(i * 64, 0, 64, 512); }
+    c.strokeStyle = 'rgba(0, 0, 0, 0.7)'; c.lineWidth = 2;
+    for (let i = 0; i <= 8; i++) {
+      c.beginPath(); c.moveTo(i * 64, 0); c.lineTo(i * 64, 512); c.stroke();
+      const y = tasodif(i, 2) * 512; c.beginPath(); c.moveTo(i * 64, y); c.lineTo(i * 64 + 64, y); c.stroke();
+    }
+  });
+  const polTex = new THREE.CanvasTexture(polC); polTex.wrapS = polTex.wrapT = THREE.RepeatWrapping; polTex.repeat.set(3.5, 3.5);
+  qosh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: polTex, roughness: 1 }), 0, 0, 0, -Math.PI / 2);
+
+  const gilC = tekstura(256, 352, (c) => {
+    c.fillStyle = '#3a1512'; c.fillRect(0, 0, 256, 352);
+    c.strokeStyle = '#6a4e2a'; c.lineWidth = 6; c.strokeRect(10, 10, 236, 332);
+    c.fillStyle = '#240d0b'; c.fillRect(26, 26, 204, 300);
+    c.strokeStyle = '#4a361e'; c.lineWidth = 3;
+    for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(128, 60 + i * 90); c.lineTo(190, 100 + i * 90); c.lineTo(128, 140 + i * 90); c.lineTo(66, 100 + i * 90); c.closePath(); c.stroke(); }
+  });
+  qosh(new THREE.PlaneGeometry(2.4, 3.3), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(gilC), roughness: 1 }), 0, 0.004, -0.3, -Math.PI / 2);
+
+  qosh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ color: 0x0d0906, roughness: 1 }), 0, H, 0, Math.PI / 2);
+  for (let i = 0; i < 5; i++) qosh(new THREE.BoxGeometry(W, 0.22, 0.22), taxta, 0, H - 0.11, -D / 2 + (i + 0.5) * D / 5);
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => qosh(new THREE.BoxGeometry(0.26, H, 0.26), taxta, sx * (W / 2 - 0.13), H / 2, sz * (D / 2 - 0.13)));
+
+  const kozguQosh = (turi, holat, w, h, x, y, z, ry, urug) => {
+    const px = 256, py = Math.round(256 * h / w), c = document.createElement('canvas');
+    c.width = px; c.height = py;
+    const tex = new THREE.CanvasTexture(c);
+    const mesh = qosh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, color: 0x908676 }), x, y, z, 0, ry);
+    const m = { turi, holat, urug, c, tex, px, py, zarbalar: [], mesh, yuz: 0, yuzKor: false };
+    mesh.userData.ko = m; kozgular.push(m); kozguYangila(m, 0);
+  };
+  const e = 0.012;
+  kozguQosh('oval', 'toza', 0.85, 1.25, -2.2, 1.5, -D / 2 + e, 0, 1);
+  kozguQosh('archa', 'yoriq', 1.05, 1.7, 0, 1.6, -D / 2 + e, 0, 2);
+  kozguQosh('toqri', 'qon', 0.85, 1.2, 2.2, 1.5, -D / 2 + e, 0, 3);
+  kozguQosh('archa', 'soya', 1.0, 1.6, -W / 2 + e, 1.55, -1.8, Math.PI / 2, 4);
+  kozguQosh('oval', 'iflos', 0.85, 1.25, -W / 2 + e, 1.5, 2.4, Math.PI / 2, 5);
+  kozguQosh('oval', 'yoriq', 0.85, 1.25, W / 2 - e, 1.5, -1.8, -Math.PI / 2, 6);
+  kozguQosh('toqri', 'toza', 0.85, 1.2, W / 2 - e, 1.5, 2.4, -Math.PI / 2, 7);
+  kozguQosh('oval', 'soya', 0.85, 1.25, -1.8, 1.5, D / 2 - e, Math.PI, 8);
+  kozguQosh('archa', 'iflos', 1.0, 1.6, 1.8, 1.55, D / 2 - e, Math.PI, 9);
+
+  const glow = new THREE.CanvasTexture(tekstura(64, 64, (c) => {
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255, 235, 190, 1)'); g.addColorStop(0.35, 'rgba(255, 160, 70, 0.5)'); g.addColorStop(1, 'rgba(255, 120, 40, 0)');
+    c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  }));
+  const chiroq = new THREE.Group(); chiroq.position.set(0, 2.2, -0.4); sahna.add(chiroq);
+  const zanjir = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, H - 2.2 - 0.1, 4), new THREE.MeshBasicMaterial({ color: 0x120b05 }));
+  zanjir.position.y = 0.1 + (H - 2.2 - 0.1) / 2; chiroq.add(zanjir);
+  chiroq.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.18, 8), new THREE.MeshStandardMaterial({ color: 0x1a1208, metalness: 0.5, roughness: 0.6 })));
+  chiroqSfera = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc880 })); chiroq.add(chiroqSfera);
+  chiroqNur = new THREE.PointLight(0xffa050, 2.6, 14, 1.5); chiroq.add(chiroqNur);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.55 }));
+  halo.scale.set(1.1, 1.1, 1); chiroq.add(halo);
+
+  changPos = new Float32Array(60 * 3);
+  for (let i = 0; i < 60; i++) { changPos[i * 3] = (Math.random() - 0.5) * W; changPos[i * 3 + 1] = Math.random() * H; changPos[i * 3 + 2] = (Math.random() - 0.5) * D; }
+  const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.BufferAttribute(changPos, 3));
+  chang = new THREE.Points(cg, new THREE.PointsMaterial({ color: 0xffd7aa, size: 0.025, transparent: true, opacity: 0.35, depthWrite: false }));
+  sahna.add(chang);
+
+  qurol = qurolniQur(); kamera.add(qurol);
+  const qNur = new THREE.PointLight(0xffb070, 0.7, 3.5, 1); qNur.position.set(-0.3, 0.4, -0.3); kamera.add(qNur);
+
+  chaqSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  chaqSprite.position.set(0, 0.012, -1.17); chaqSprite.visible = false; qurol.add(chaqSprite);
+  chaqNur = new THREE.PointLight(0xffb870, 0, 9); chaqNur.position.set(0, 0.1, -1.2); qurol.add(chaqNur);
+
+  izMat = new THREE.LineBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0 });
+  izGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+  izChiziq = new THREE.Line(izGeo, izMat); izChiziq.frustumCulled = false; sahna.add(izChiziq);
+
+  const tC = tekstura(64, 64, (c) => {
+    const g = c.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0, 'rgba(0, 0, 0, 1)'); g.addColorStop(0.35, 'rgba(10, 6, 3, 0.95)'); g.addColorStop(0.7, 'rgba(40, 25, 12, 0.5)'); g.addColorStop(1, 'rgba(40, 25, 12, 0)');
+    c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+    c.strokeStyle = 'rgba(20, 12, 6, 0.8)'; c.lineWidth = 2; c.beginPath();
+    for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; c.moveTo(32, 32); c.lineTo(32 + Math.cos(a) * 30, 32 + Math.sin(a) * 30); }
+    c.stroke();
+  });
+  teshikGeo = new THREE.PlaneGeometry(0.14, 0.14);
+  teshikMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(tC), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  uchGeo = new THREE.SphereGeometry(0.01, 4, 4); uchMat = new THREE.MeshBasicMaterial({ color: 0xffc070 });
+
+  sharpaTexlar = [0, 1, 2].map(sharpaTexChiz);
+
+  olchamniYangila();
+}
+
+function olchamniYangila() {
+  K = window.innerWidth; B = window.innerHeight;
+  if (!renderer) return;
+  kamera.aspect = K / B;
+  kamera.fov = K / B < 1 ? 70 : 60;
+  kamera.updateProjectionMatrix();
+  renderer.setSize(K, B);
+}
+window.addEventListener('resize', olchamniYangila);
+window.addEventListener('orientationchange', () => setTimeout(olchamniYangila, 250));
+
+let yaw = 0, pitch = 0, birinchi = false;
+const kalitlar = {};
+function bildir() { if (!birinchi) { birinchi = true; setTimeout(() => maslahat.classList.add('yashirin'), 3500); } }
+
+window.addEventListener('keydown', (ev) => {
+  if (ev.target.closest('.site-header')) return;
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(ev.key)) {
+    ev.preventDefault(); kalitlar[ev.key] = true; bildir();
+    if (ev.key === ' ' && !ev.repeat) otish();
+  }
+});
+window.addEventListener('keyup', (ev) => { kalitlar[ev.key] = false; });
+window.addEventListener('contextmenu', (ev) => ev.preventDefault());
+document.addEventListener('touchmove', (ev) => { if (!ev.target.closest('.site-header')) ev.preventDefault(); }, { passive: false });
+document.addEventListener('gesturestart', (ev) => ev.preventDefault());
+
+// Nishon ekran markazida qotib turadi. Ekranning istalgan joyiga qisqa bosilsa, o‘q markazdagi nishonga qarab uziladi
+let korId = null, oxX = 0, oxY = 0, bosX = 0, bosY = 0, bosT = 0;
+window.addEventListener('pointerdown', (ev) => {
+  if (ev.target.closest('.site-header')) return;
+  if (korId !== null) return;
+  korId = ev.pointerId; oxX = bosX = ev.clientX; oxY = bosY = ev.clientY; bosT = performance.now();
+});
+window.addEventListener('pointermove', (ev) => {
+  if (ev.pointerId !== korId) return;
+  yaw -= (ev.clientX - oxX) * 0.005;
+  pitch = Math.max(-0.6, Math.min(0.6, pitch - (ev.clientY - oxY) * 0.004));
+  oxX = ev.clientX; oxY = ev.clientY;
+  if (Math.hypot(ev.clientX - bosX, ev.clientY - bosY) > 10) bildir();
+});
+['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, (ev) => {
+  if (ev.pointerId !== korId) return;
+  korId = null;
+  if (n === 'pointerup' && Math.hypot(ev.clientX - bosX, ev.clientY - bosY) < 12 && performance.now() - bosT < 500) {
+    bildir(); otish();
+  }
+}));
+
+const nur = new THREE.Raycaster();
+let sovish = 0, kick = 0, qaytish = 0, chaqVaqt = 0;
+
+function otish(cx, cy) {
+  if (!renderer || sovish > 0 || tugadi) return;
+  sovish = 0.6;
+  ovoz(); if (navigator.vibrate) navigator.vibrate(35);
+  kick = 0.045; qaytish = 1; chaqVaqt = 0.07;
+  kamera.updateMatrixWorld(true);
+  const bosh = qurol.localToWorld(new THREE.Vector3(0, 0.012, -1.14));
+  const nx = cx === undefined ? 0 : (cx / K) * 2 - 1, ny = cx === undefined ? 0 : -(cy / B) * 2 + 1;
+  nur.setFromCamera({ x: nx, y: ny }, kamera);
+  const urish = nur.intersectObjects(nishonlar, false)[0];
+  const sh = nur.intersectObjects(sharpaObj, false).find(h => h.object.userData.sh.holat !== 'olim');
+  const sharpaTegdi = sh && (!urish || sh.distance < urish.distance);
+  const oxir = sharpaTegdi ? sh.point : urish ? urish.point : nur.ray.at(14, new THREE.Vector3());
+  const p = izGeo.attributes.position;
+  p.setXYZ(0, bosh.x, bosh.y, bosh.z); p.setXYZ(1, oxir.x, oxir.y, oxir.z); p.needsUpdate = true; izMat.opacity = 1;
+  if (sharpaTegdi) sharpaOldir(sh.object.userData.sh, sh.point);
+  else if (urish) tegdi(urish);
+}
+
+function tegdi(h) {
+  const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+  if (h.object.userData.ko) {
+    const m = h.object.userData.ko;
+    m.zarbalar.push([h.uv.x, h.uv.y, Math.floor(Math.random() * 100)]);
+    kozguYangila(m, performance.now() / 1000);
+  } else {
+    const d = new THREE.Mesh(teshikGeo, teshikMat);
+    d.position.copy(h.point).addScaledVector(n, 0.004);
+    d.lookAt(h.point.clone().add(n)); d.rotateZ(Math.random() * 6);
+    sahna.add(d); teshiklar.push(d);
+    if (teshiklar.length > 40) sahna.remove(teshiklar.shift());
+  }
+  for (let i = 0; i < 10; i++) {
+    const m = new THREE.Mesh(uchGeo, uchMat); m.position.copy(h.point);
+    const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).addScaledVector(n, 1.2 + Math.random()).multiplyScalar(1.5);
+    uchqunlar.push({ m, v, t: 0.5 }); sahna.add(m);
+  }
+}
+
+function ovoz() {
+  try {
+    const ac = getAudio();
+    const n = Math.floor(ac.sampleRate * 0.5), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+    const s = ac.createBufferSource(); s.buffer = buf;
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
+    const g = ac.createGain(); g.gain.value = 0.9;
+    s.connect(f); f.connect(g); g.connect(ac.destination); s.start();
+    const o = ac.createOscillator(), og = ac.createGain();
+    o.frequency.setValueAtTime(140, ac.currentTime); o.frequency.exponentialRampToValueAtTime(35, ac.currentTime + 0.25);
+    og.gain.setValueAtTime(0.8, ac.currentTime); og.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.3);
+    o.connect(og); og.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.3);
+  } catch (e) { }
+}
+
+let oxVaqt = performance.now(), oxYaw = 0, oxPitch = 0, swayX = 0, swayY = 0, sonYangi = 0;
+function sikl(hozir) {
+  const dt = Math.min((hozir - oxVaqt) / 1000, 0.05);
+  oxVaqt = hozir;
+  const t = hozir / 1000;
+
+  if (renderer) {
+    if (kalitlar.ArrowLeft) yaw += 1.8 * dt;
+    if (kalitlar.ArrowRight) yaw -= 1.8 * dt;
+    if (kalitlar.ArrowUp) pitch = Math.min(0.6, pitch + 1.2 * dt);
+    if (kalitlar.ArrowDown) pitch = Math.max(-0.6, pitch - 1.2 * dt);
+    kick -= kick * Math.min(1, dt * 8);
+    kamera.rotation.y = yaw; kamera.rotation.x = pitch + kick;
+
+    shake = Math.max(0, shake - dt * 2.5);
+    kamera.position.set(kamPos.x + (Math.random() - 0.5) * 0.06 * shake, kamPos.y + (Math.random() - 0.5) * 0.06 * shake, kamPos.z);
+
+    swayY = Math.max(-0.12, Math.min(0.12, swayY * (1 - Math.min(1, dt * 8)) - (yaw - oxYaw) * 0.6));
+    swayX = Math.max(-0.12, Math.min(0.12, swayX * (1 - Math.min(1, dt * 8)) - (pitch - oxPitch) * 0.6));
+    oxYaw = yaw; oxPitch = pitch;
+    qaytish = Math.max(0, qaytish - dt * 5);
+    qurol.position.set(0.02, -0.28 + Math.sin(t * 1.6) * 0.004, -1.25 + qaytish * 0.07);
+    qurol.rotation.set(Math.sin(t * 1.6) * 0.003 + swayX + qaytish * 0.07, swayY, Math.sin(t * 1.1) * 0.004);
+
+    if (sovish > 0) sovish -= dt;
+
+    if (Math.random() < 0.004) chaqmoq = 1;
+    chaqmoq = Math.max(0, chaqmoq - dt * 2.2);
+    yolqin = chaqmoq * (0.6 + 0.4 * Math.sin(t * 60));
+    chiroqNur.intensity = 2.6 * (1 + Math.sin(t * 9) * 0.05 + Math.sin(t * 23) * 0.04) * (1 - 0.75 * yolqin);
+    chiroqSfera.scale.setScalar(1 + Math.sin(t * 9) * 0.1);
+
+    kozgular.forEach(m => { if (m.yuz > 0) m.yuz -= dt; });
+    if (t - sonYangi > 0.1) {
+      sonYangi = t;
+      kozgular.forEach(m => {
+        const faol = m.yuz > 0;
+        if (m.holat === 'soya' || faol || m.yuzKor) kozguYangila(m, t);
+        m.yuzKor = faol;
+      });
+    }
+
+    if (birinchi && !tugadi) sonSpawn -= dt;
+    if (sonSpawn <= 0) { sharpaChiqar(); sonSpawn = Math.max(1.6, 4.5 - oldirilgan * 0.12) * (0.6 + Math.random() * 0.8); }
+    for (let i = sharpalar.length - 1; i >= 0; i--) sharpaYangila(sharpalar[i], dt, t);
+    fear = Math.max(0, fear - dt * 0.03);
+    flash = Math.max(0, flash - dt * 3);
+    qorEl.style.opacity = Math.min(1, flash * 0.9 + fear * 0.3);
+    if (t - hudT > 0.2) { hudT = t; hud.textContent = `Yo‘q qilindi: ${oldirilgan} / 50  ·  Qo‘rquv: ${Math.round(fear * 100)}%`; }
+
+    for (let i = 0; i < 60; i++) {
+      changPos[i * 3 + 1] += 0.02 * dt; changPos[i * 3] += Math.sin(t + i) * 0.0006;
+      if (changPos[i * 3 + 1] > H) changPos[i * 3 + 1] = 0;
+    }
+    chang.geometry.attributes.position.needsUpdate = true;
+
+    if (chaqVaqt > 0) { chaqVaqt -= dt; chaqSprite.visible = true; chaqSprite.scale.setScalar(0.3 + Math.random() * 0.2); chaqNur.intensity = 5 * Math.max(0, chaqVaqt / 0.07); }
+    else { chaqSprite.visible = false; chaqNur.intensity = 0; }
+    izMat.opacity = Math.max(0, izMat.opacity - dt * 12);
+    for (let i = uchqunlar.length - 1; i >= 0; i--) {
+      const u = uchqunlar[i]; u.v.y -= 6 * dt; u.m.position.addScaledVector(u.v, dt); u.t -= dt;
+      if (u.t <= 0) { sahna.remove(u.m); uchqunlar.splice(i, 1); }
+    }
+
+    renderer.render(sahna, kamera);
+  }
+  requestAnimationFrame(sikl);
+}
+
+sahnaniQur();
+requestAnimationFrame(sikl);
+</script>
+</body>
+</html>

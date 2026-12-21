@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Viktorina — Dastura</title>
+<meta name="description" content="Gullar haqida 5 savollik viktorina. Hammasini to‘g‘ri topsangiz, Dastura guldo‘konida 30% chegirma kodini oling.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="nav-wrap">
+    <a class="brand" href="../index.html" aria-label="Dastura bosh sahifasi"><span aria-hidden="true">✿</span> Dastura</a>
+    <nav class="site-nav" aria-label="Asosiy menyu">
+      <a href="../index.html">Bosh sahifa</a>
+      <a href="../viktorina/index.html" aria-current="page">Viktorina</a>
+      <a href="../oyin/index.html">O‘yin</a>
+      <a href="../sayohat/index.html">Foydali dastur</a>
+    </nav>
+  </div>
+</header>
+
+<main class="page page--narrow">
+
+  <div class="quiz-head">
+    <p class="eyebrow">Mijozlar uchun</p>
+    <h1>Gullar viktorinasi</h1>
+    <p class="lead">5 ta tasodifiy savol. Har bir to‘g‘ri javob sizni chegirmaga yaqinlashtiradi.</p>
+  </div>
+
+  <div class="quiz-card" id="quizCard">
+    <h2 class="quiz-title">🌷 Siz uchun tuxfa</h2>
+    <p class="quiz-sub">Gullar haqida qiziqarli viktorina</p>
+
+    <section id="game">
+      <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+      <div class="quiz-meta"><span id="num"></span><span id="sc"></span></div>
+      <p class="q" id="q"></p>
+      <div class="opts" id="opts"></div>
+      <button class="btn btn--primary btn--block quiz-next hidden" id="next" type="button">Keyingi savol</button>
+    </section>
+
+    <section id="end" class="quiz-result hidden">
+      <div class="quiz-emoji" id="emoji"></div>
+      <div class="quiz-score" id="final"></div>
+      <p class="quiz-msg" id="msg"></p>
+      <div class="gift hidden" id="gift"><small>Tabriklaymiz! Sizga tuxfa:</small>Chegirma kodingiz: DASTURA_01BM<div class="gift-note">Bugun siz uchun 30% chegirma 😉</div></div>
+      <button class="btn btn--primary btn--block quiz-again" id="again" type="button">Qaytadan o‘ynash</button>
+      <p style="margin-top:14px"><a href="../index.html">← Bosh sahifaga qaytish</a></p>
+    </section>
+  </div>
+
+</main>
+
+<script>
+const POOL=[
+  ["Qaysi gul “gullar malikasi” deb ataladi?","Atirgul",["Lola","Binafsha","Ziniya"]],
+  ["Qaysi gul quyoshga qarab burilib turadi?","Kungaboqar",["Atirgul","Nargis","Gulxayri"]],
+  ["Qaysi gul Niderlandiyaning ramzi hisoblanadi?","Lola",["Atirgul","Rayhon","Chinnigul"]],
+  ["Yaponiyada bahor ramzi boʻlgan, daraxtda gullaydigan gul qaysi?","Sakura",["Lola","Orxideya","Binafsha"]],
+  ["Dunyodagi eng katta yakka gul qaysi?","Rafflesiya",["Kungaboqar","Pion","Romashka"]],
+  ["Nilufar guli qayerda oʻsadi?","Suvda",["Choʻlda","Togʻ choʻqqisida","Qumda"]],
+  ["Qor ostidan chiqadigan bahorning ilk guli qaysi?","Boychechak",["Atirgul","Kungaboqar","Chinnigul"]],
+  ["Lavanda gulining rangi qanday?","Binafsha",["Qizil","Sariq","Qora"]],
+  ["Qimmatbaho ziravor zaʼfaron qaysi gulning changchisidan olinadi?","Krokus",["Lola","Nargis","Atirgul"]],
+  ["Gullarni changlatadigan eng mashhur hasharot qaysi?","Asalari",["Chumoli","Chivin","Qoʻngʻiz"]],
+  ["Gulning rangli, chiroyli qismi nima deb ataladi?","Gulbarg",["Poya","Ildiz","Meva"]],
+  ["Romashkaning oʻrta qismi odatda qanday rangda boʻladi?","Sariq",["Qizil","Koʻk","Qora"]],
+  ["Yunon afsonasida oʻz aksiga oshiq boʻlgan yigit nomi bilan atalgan gul qaysi?","Nargis",["Lola","Atirgul","Binafsha"]],
+  ["Vanil qaysi gullar oilasiga mansub?","Orxideya",["Atirgul","Lola","Romashka"]],
+  ["8-mart bayramida koʻp sovgʻa qilinadigan sariq mayda gul qaysi?","Mimoza",["Kaktus","Nilufar","Gulxayri"]],
+  ["Atirgul poyasidagi oʻtkir qism nima deyiladi?","Tikan",["Gulbarg","Ildiz","Urugʻ"]],
+  ["Gul changi qaysi qismda hosil boʻladi?","Changchida",["Ildizda","Bargda","Poyada"]]
+];
+
+const $=id=>document.getElementById(id);
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+let qs,i,score,locked;
+
+function start(){
+  qs=shuffle(POOL).slice(0,5).map(([q,c,w])=>({q,c,o:shuffle([c,...w])}));
+  i=0;score=0;
+  $("end").classList.add("hidden");
+  $("game").classList.remove("hidden");
+  show();
+}
+
+function show(){
+  locked=false;
+  const it=qs[i];
+  $("q").textContent=it.q;
+  $("num").textContent="Savol "+(i+1)+" / 5";
+  $("sc").textContent="⭐ "+score;
+  $("bar").style.width=(i/5*100)+"%";
+  $("next").classList.add("hidden");
+  $("next").textContent=i===4?"Natijani ko‘rish":"Keyingi savol";
+
+  const box=$("opts");
+  box.innerHTML="";
+  it.o.forEach(t=>{
+    const b=document.createElement("button");
+    b.type="button";
+    b.className="opt";
+    b.textContent=t;
+    b.onclick=()=>answer(b,t);
+    box.appendChild(b);
+  });
+}
+
+function answer(btn,t){
+  if(locked)return;
+  locked=true;
+  const ok=t===qs[i].c;
+
+  [...$("opts").children].forEach(b=>{
+    b.disabled=true;
+    if(b.textContent===qs[i].c)b.classList.add("ok");
+  });
+
+  if(ok){
+    score++;
+    confetti(btn);
+  }else{
+    btn.classList.add("bad");
+    const c=$("quizCard");
+    c.classList.remove("shake");
+    void c.offsetWidth;
+    c.classList.add("shake");
+    try{navigator.vibrate&&navigator.vibrate([60,40,60])}catch(e){}
+  }
+
+  $("sc").textContent="⭐ "+score;
+  $("next").classList.remove("hidden");
+}
+
+function confetti(el){
+  const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+  const cols=["#0f766e","#5eead4","#f5c518","#e5546b","#2e9e5b","#8a5bd0"];
+
+  for(let k=0;k<36;k++){
+    const p=document.createElement("i");
+    p.className="confetti";
+    const s=6+Math.random()*7,a=Math.random()*Math.PI*2,d=60+Math.random()*130;
+    p.style.cssText=`left:${x}px;top:${y}px;width:${s}px;height:${s*(Math.random()>.5?1:.5)}px;background:${cols[k%cols.length]};--dx:${Math.cos(a)*d}px;--dy:${Math.sin(a)*d+40}px;--r:${Math.random()*720}deg`;
+    document.body.appendChild(p);
+    setTimeout(()=>p.remove(),1100);
+  }
+}
+
+$("next").onclick=()=>{
+  if(i<4){i++;show()}else finish();
+};
+
+function finish(){
+  $("game").classList.add("hidden");
+  $("end").classList.remove("hidden");
+  $("final").textContent="5 tadan "+score+" ta to‘g‘ri";
+  $("emoji").textContent=score===5?"🏆":score===4?"🌸":"🌱";
+  $("msg").textContent=score===5?"Ajoyib! Siz haqiqiy gul bilimdonisiz!":score===4?"Yaxshi natija! Yana bir urinib ko‘ring.":"Eh, afsus 😮‍💨 Qayta urinib ko‘ring!";
+  $("gift").classList.toggle("hidden",score!==5);
+  if(score===5)for(let k=0;k<4;k++)setTimeout(()=>confetti($("emoji")),k*250);
+}
+
+$("again").onclick=start;
+start();
+</script>
+</body>
+</html>
