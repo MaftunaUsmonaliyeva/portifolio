@@ -9,5 +9,5 @@ https://portifolio-maftuna.netlify.app
 ## Men nimani o‘rgandim
 
 - Github orqali Netlifyga narsa yukladim
-- mening saytimni hamma ko'rishi uchu kerak ekan netlify
--hali hech qayerida adashmadim
+- mening saytimni hamma ko'rishi uchun kerak ekan netlify
+- hali hech qayerida adashmadim
